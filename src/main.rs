@@ -31,6 +31,9 @@ enum Commands {
     Create {
         /// Name for the worktree (random BIP39 word if not provided)
         name: Option<String>,
+        /// Enter the worktree directory in a new shell (instead of opening agent)
+        #[arg(long)]
+        enter: bool,
     },
     /// Checkout a branch or pull request into a worktree
     Checkout {
@@ -98,11 +101,55 @@ enum Commands {
     },
 }
 
+fn handle_create_with_enter(name: Option<String>, enter: bool) -> Result<()> {
+    if !enter {
+        return handle_create(name);
+    }
+
+    // Skip the "open agent?" prompt
+    // SAFETY: We're single-threaded at this point, no other threads are reading env vars
+    unsafe { std::env::set_var("XLAUDE_NO_AUTO_OPEN", "1") };
+    handle_create(name)?;
+
+    // Find the most recently created worktree for current repo
+    let repo_name = git::get_repo_name()?;
+    let state = state::XlaudeState::load()?;
+    let newest = state
+        .worktrees
+        .values()
+        .filter(|w| w.repo_name == repo_name)
+        .max_by_key(|w| w.created_at);
+
+    if let Some(worktree) = newest {
+        println!(
+            "{} Entering worktree directory...",
+            colored::Colorize::cyan("🚀")
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
+            let err = std::process::Command::new(&shell)
+                .current_dir(&worktree.path)
+                .exec();
+            return Err(anyhow::anyhow!("Failed to exec shell: {}", err));
+        }
+
+        #[cfg(not(unix))]
+        {
+            anyhow::bail!("--enter is only supported on Unix systems");
+        }
+    }
+
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Create { name } => handle_create(name),
+        Commands::Create { name, enter } => handle_create_with_enter(name, enter),
         Commands::Checkout { target } => handle_checkout(target),
         Commands::Open { name } => handle_open(name),
         Commands::Delete { name } => handle_delete(name),

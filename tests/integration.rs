@@ -1,5 +1,4 @@
 use assert_cmd::Command;
-use assert_cmd::cargo::cargo_bin_cmd;
 use insta::{assert_json_snapshot, assert_snapshot};
 use regex::Regex;
 use serde_json::json;
@@ -95,7 +94,7 @@ impl TestContext {
     }
 
     fn xlaude(&self, args: &[&str]) -> Command {
-        let mut cmd = cargo_bin_cmd!("xlaude");
+        let mut cmd = Command::cargo_bin("xlaude").unwrap();
         cmd.current_dir(&self.repo_dir)
             .env("HOME", self.temp_dir.path())
             .env("XLAUDE_CONFIG_DIR", &self.config_dir)
@@ -111,7 +110,7 @@ impl TestContext {
     }
 
     fn xlaude_in_dir(&self, dir: &Path, args: &[&str]) -> Command {
-        let mut cmd = cargo_bin_cmd!("xlaude");
+        let mut cmd = Command::cargo_bin("xlaude").unwrap();
         cmd.current_dir(dir)
             .env("HOME", self.temp_dir.path())
             .env("XLAUDE_CONFIG_DIR", &self.config_dir)
@@ -861,7 +860,7 @@ fn test_open_from_non_git_directory() {
     fs::write(config_dir.join("state.json"), state.to_string()).unwrap();
 
     // Try to open from a non-git directory with empty worktrees
-    let mut cmd = cargo_bin_cmd!("xlaude");
+    let mut cmd = Command::cargo_bin("xlaude").unwrap();
     cmd.current_dir(&non_git_dir)
         .env("HOME", temp_dir.path())
         .env("XLAUDE_CONFIG_DIR", &config_dir)
